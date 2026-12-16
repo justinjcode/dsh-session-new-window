@@ -7,23 +7,26 @@
  */
 window.__ModuleLoader__.load({
   id: "dsh-session-window",
-  factory() {
+  factory(require) {
+    const React = require("react");
+    const h = React.createElement;
     const ENDPOINT = "/dsh-session-window/open";
     const CONFIRM_HEADER = "x-dsh-session-window";
     const SESSION_ID_PATTERN = /^[A-Za-z0-9._:@+-]{1,160}$/;
     const WINDOW_HASH = "#dsh-session-window=";
     const ROOT_ATTR = "data-dsh-session-window";
     const LOCALE_NAMESPACE = "sessionWindow";
+    const ICON_KEY = "dsh-session-window.open";
 
     const ZH = {
-      open: "在新系统窗口打开",
+      open: "在新窗口打开",
       openFailed: "无法打开系统窗口。请确认正在使用 macOS 版 DSH 桌面端后重试。",
       unsupportedPlatform: "系统窗口仅支持 macOS 版 DSH 桌面端。",
       desktopOnly: "系统窗口需要在 DSH 桌面端中打开。",
       authFailed: "DSH 无法为系统窗口准备已认证的页面地址。",
     };
     const EN = {
-      open: "Open in system window",
+      open: "Open in new window",
       openFailed: "Could not open the system window. Check that you are using DSH Desktop for macOS and try again.",
       unsupportedPlatform: "System windows are only supported in DSH Desktop for macOS.",
       desktopOnly: "System windows can only be opened from the DSH desktop app.",
@@ -49,6 +52,28 @@ html[${ROOT_ATTR}="1"] [data-sidebar-mask] {
         } catch {}
         return EN[key] !== undefined ? EN[key] : key;
       };
+    }
+
+    function OpenWindowIcon() {
+      return h(
+        "svg",
+        {
+          viewBox: "0 0 16 16",
+          width: 15,
+          height: 15,
+          fill: "none",
+          stroke: "currentColor",
+          strokeWidth: 1.4,
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
+          "aria-hidden": "true",
+        },
+        h("path", {
+          d: "M9.3 3H4.3A2.3 2.3 0 0 0 2 5.3v6.4A2.3 2.3 0 0 0 4.3 14h6.4A2.3 2.3 0 0 0 13 11.7V6.7",
+        }),
+        h("path", { d: "M9.4 6.6 14 2" }),
+        h("path", { d: "M10.4 2H14v3.6" }),
+      );
     }
 
     function readWindowSessionId() {
@@ -211,7 +236,7 @@ html[${ROOT_ATTR}="1"] [data-sidebar-mask] {
       throw new Error(t(key));
     }
 
-    const inject = ["contextMenus", "locale", "sessions", "uiWorkspace"];
+    const inject = ["contextMenus", "locale", "sessions", "slots", "uiWorkspace"];
 
     function apply(ctx) {
       ctx.effect(
@@ -226,6 +251,13 @@ html[${ROOT_ATTR}="1"] [data-sidebar-mask] {
 
       ctx.effect(() => bootSystemWindow(ctx), "dsh-session-window: window surface");
 
+      ctx.slots.inject("contextMenu.icon", () =>
+        ctx.slots.register({
+          name: "contextMenu.icon",
+          key: ICON_KEY,
+        }, OpenWindowIcon),
+      );
+
       ctx.effect(
         () => ctx.contextMenus.register({
           id: "dsh-session-window.session",
@@ -238,6 +270,7 @@ html[${ROOT_ATTR}="1"] [data-sidebar-mask] {
             return [{
               id: "open-in-system-window",
               label: t("open"),
+              icon: { key: ICON_KEY },
               run: () => requestSystemWindow(ctx, sessionId, t),
               failureLabel: t("openFailed"),
             }];
