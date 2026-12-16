@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session system window",
+    "description": "Open one session in its own macOS system window. In the main window, right-click a session or use its row-end ⋯ menu and choose “Open in system window”. Each window hides the left sidebar, follows the session title, supports Cmd+C, Cmd+V, and the other standard Edit shortcuts, and closes with Cmd+W. macOS desktop only; no split view or floating panes."
+  }
+}

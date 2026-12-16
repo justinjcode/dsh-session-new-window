@@ -1,0 +1,3 @@
+- insert:
+    - id: session-window
+      name: 'dsh-session-window'

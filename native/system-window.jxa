@@ -1,0 +1,118 @@
+// dsh-session-window — one-session macOS system window (run by osascript).
+//
+// The Host passes an authenticated DSH Web URL whose hash carries the session
+// to display. This helper owns one AppKit NSWindow and one WKWebView. It also
+// installs File and Edit menus: Cmd+W closes the window, while WKWebView's
+// Cmd+C, Cmd+V, Cmd+X, Cmd+A, Cmd+Z and Cmd+Shift+Z key equivalents are
+// resolved through the Edit menu.
+//
+// Usage: osascript -l JavaScript system-window.jxa "<authenticated URL>"
+
+ObjC.import('Cocoa');
+ObjC.import('WebKit');
+
+function stderr(message) {
+  try {
+    const text = $.NSString.stringWithString(String(message) + '\n')
+      .dataUsingEncoding($.NSUTF8StringEncoding);
+    $.NSFileHandle.fileHandleWithStandardError.writeData(text);
+  } catch {}
+}
+
+function installMenus(app) {
+  const mainMenu = $.NSMenu.alloc.init;
+
+  const fileMenu = $.NSMenu.alloc.initWithTitle('File');
+  fileMenu.addItemWithTitleActionKeyEquivalent('Close Window', 'performClose:', 'w');
+  const fileItem = $.NSMenuItem.alloc.init;
+  fileItem.setTitle('File');
+  fileItem.setSubmenu(fileMenu);
+  mainMenu.addItem(fileItem);
+
+  const editMenu = $.NSMenu.alloc.initWithTitle('Edit');
+  const add = (title, action, key) => {
+    editMenu.addItemWithTitleActionKeyEquivalent(title, action, key);
+  };
+  add('Undo', 'undo:', 'z');
+  add('Redo', 'redo:', 'Z');
+  add('Cut', 'cut:', 'x');
+  add('Copy', 'copy:', 'c');
+  add('Paste', 'paste:', 'v');
+  add('Select All', 'selectAll:', 'a');
+
+  const editItem = $.NSMenuItem.alloc.init;
+  editItem.setTitle('Edit');
+  editItem.setSubmenu(editMenu);
+
+  mainMenu.addItem(editItem);
+  app.setMainMenu(mainMenu);
+}
+
+function run(argv) {
+  const target = argv !== undefined && argv.length > 0 ? String(argv[0]) : '';
+  if (target === '') {
+    stderr('DSH_SESSION_WINDOW_ERROR missing URL');
+    return;
+  }
+
+  let app;
+  let win;
+  let web;
+  try {
+    app = $.NSApplication.sharedApplication;
+    // Accessory policy gives us a normal OS window without a Dock icon.
+    app.setActivationPolicy(1);
+    installMenus(app);
+    app.finishLaunching;
+
+    const visible = $.NSScreen.mainScreen.visibleFrame;
+    const width = Math.min(1320, Math.max(900, Math.round(visible.size.width * 0.78)));
+    const height = Math.min(920, Math.max(640, Math.round(visible.size.height * 0.86)));
+    const x = visible.origin.x + Math.round((visible.size.width - width) / 2);
+    const y = visible.origin.y + Math.round((visible.size.height - height) / 2);
+    const rect = $.NSMakeRect(x, y, width, height);
+    const style = $.NSWindowStyleMaskTitled
+      | $.NSWindowStyleMaskClosable
+      | $.NSWindowStyleMaskResizable;
+
+    win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(rect, style, 2, false);
+    win.setTitle('DeepSeek Harness');
+    win.setMinSize($.NSMakeSize(720, 520));
+    win.setReleasedWhenClosed(false);
+
+    const config = $.WKWebViewConfiguration.alloc.init;
+    web = $.WKWebView.alloc.initWithFrameConfiguration(rect, config);
+    web.setAutoresizingMask($.NSViewWidthSizable | $.NSViewHeightSizable);
+    win.setContentView(web);
+    win.makeKeyAndOrderFront(null);
+    win.makeFirstResponder(web);
+    app.activateIgnoringOtherApps(true);
+
+    const request = $.NSURLRequest.requestWithURL($.NSURL.URLWithString(target));
+    if (request === null || request === undefined) {
+      throw new Error('invalid URL');
+    }
+    web.loadRequest(request);
+    stderr('DSH_SESSION_WINDOW_READY');
+  } catch (error) {
+    stderr('DSH_SESSION_WINDOW_ERROR ' + String(error));
+    try { if (app !== undefined) app.terminate(null); } catch {}
+    return;
+  }
+
+  // Follow the document title (the selected session's title, managed by DSH)
+  // and quit this helper when the user closes its window.
+  $.NSTimer.scheduledTimerWithTimeIntervalRepeatsBlock(0.5, true, function (timer) {
+    try {
+      const title = ObjC.unwrap(web.title);
+      if (typeof title === 'string' && title !== '' && title !== ObjC.unwrap(win.title)) {
+        win.setTitle(title);
+      }
+      if (win.isVisible === false) {
+        app.terminate(null);
+      }
+    } catch {}
+  });
+
+  app.run;
+}
